@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SnapBooth - Photo Booth</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0a0a0f;--surface:#141420;--surface2:#1e1e30;
+    --accent:#ff3c78;--accent2:#7b61ff;--accent3:#00e5a0;
+    --text:#f0f0f5;--text2:#8888a0;
+    --radius:16px;--radius-sm:10px;
+    --font-display:'Syne',sans-serif;--font-body:'DM Sans',sans-serif;
+  }
+  html,body{height:100%;font-family:var(--font-body);background:var(--bg);color:var(--text);overflow-x:hidden}
+
+  /* ── Background Ambience ── */
+  body::before{
+    content:'';position:fixed;inset:0;z-index:0;
+    background:
+      radial-gradient(ellipse 600px 400px at 15% 20%, rgba(123,97,255,.12) 0%, transparent 70%),
+      radial-gradient(ellipse 500px 500px at 85% 80%, rgba(255,60,120,.1) 0%, transparent 70%),
+      radial-gradient(ellipse 400px 300px at 50% 50%, rgba(0,229,160,.06) 0%, transparent 70%);
+    pointer-events:none;
+  }
+
+  /* ── App Shell ── */
+  #app{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+
+  /* ── Header ── */
+  .header{
+    width:100%;padding:24px 32px;display:flex;align-items:center;justify-content:space-between;
+    border-bottom:1px solid rgba(255,255,255,.06);
+  }
+  .logo{font-family:var(--font-display);font-weight:800;font-size:1.6rem;letter-spacing:-0.02em;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .logo span{-webkit-text-fill-color:var(--text);opacity:.4;font-weight:400;font-size:.9rem;margin-left:8px;letter-spacing:0}
+  .step-pills{display:flex;gap:6px}
+  .step-pill{
+    width:36px;height:6px;border-radius:99px;background:rgba(255,255,255,.08);transition:all .4s ease;
+  }
+  .step-pill.active{background:var(--accent);width:48px}
+  .step-pill.done{background:var(--accent3)}
+
+  /* ── Screens ── */
+  .screen{display:none;flex-direction:column;align-items:center;width:100%;max-width:900px;padding:32px 20px;animation:fadeUp .5s ease}
+  .screen.active{display:flex}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+
+  /* ── Welcome Screen ── */
+  .welcome-title{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,4rem);font-weight:800;text-align:center;line-height:1.1;margin-bottom:16px}
+  .welcome-title .highlight{
+    background:linear-gradient(135deg,var(--accent),var(--accent2),var(--accent3));
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .welcome-sub{color:var(--text2);font-size:1.05rem;text-align:center;max-width:460px;line-height:1.6;margin-bottom:40px}
+
+  /* ── Buttons ── */
+  .btn{
+    font-family:var(--font-body);font-weight:600;font-size:1rem;border:none;cursor:pointer;
+    border-radius:99px;padding:16px 40px;transition:all .25s ease;position:relative;overflow:hidden;
+  }
+  .btn-primary{
+    background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;
+    box-shadow:0 4px 24px rgba(255,60,120,.3);
+  }
+  .btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 32px rgba(255,60,120,.45)}
+  .btn-secondary{
+    background:var(--surface2);color:var(--text);border:1px solid rgba(255,255,255,.08);
+  }
+  .btn-secondary:hover{border-color:rgba(255,255,255,.2)}
+  .btn-icon{
+    width:48px;height:48px;border-radius:50%;display:grid;place-items:center;
+    background:var(--surface2);border:1px solid rgba(255,255,255,.08);color:var(--text);
+    cursor:pointer;transition:all .2s;font-size:1.2rem;
+  }
+  .btn-icon:hover{background:var(--surface);border-color:rgba(255,255,255,.2)}
+
+  /* ── Capture Screen ── */
+  .capture-area{position:relative;width:100%;max-width:640px;aspect-ratio:4/3;border-radius:var(--radius);overflow:hidden;background:#000;margin-bottom:24px;
+    box-shadow:0 0 0 1px rgba(255,255,255,.06),0 20px 60px rgba(0,0,0,.5);
+  }
+  #video,#snapCanvas{width:100%;height:100%;object-fit:cover;display:block;border-radius:var(--radius)}
+  #snapCanvas{position:absolute;top:0;left:0;display:none}
+  .flash{
+    position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5;
+    border-radius:var(--radius);
+  }
+  .flash.fire{animation:flashAnim .35s ease}
+  @keyframes flashAnim{0%{opacity:.9}100%{opacity:0}}
+
+  .countdown-overlay{
+    position:absolute;inset:0;display:none;place-items:center;z-index:4;
+    background:rgba(0,0,0,.55);backdrop-filter:blur(4px);border-radius:var(--radius);
+  }
+  .countdown-overlay.show{display:grid}
+  .countdown-num{
+    font-family:var(--font-display);font-size:6rem;font-weight:800;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    animation:countPulse .9s ease infinite;
+  }
+  @keyframes countPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.15);opacity:.7}}
+
+  .photo-counter{
+    font-family:var(--font-display);font-weight:700;font-size:1.1rem;
+    color:var(--text2);margin-bottom:16px;
+  }
+  .photo-counter span{color:var(--accent)}
+
+  .thumb-strip{display:flex;gap:10px;margin-top:8px}
+  .thumb{
+    width:72px;height:54px;border-radius:8px;background:var(--surface2);overflow:hidden;
+    border:2px solid transparent;transition:all .3s;
+  }
+  .thumb.filled{border-color:var(--accent3)}
+  .thumb img{width:100%;height:100%;object-fit:cover}
+
+  /* ── Filter & Sticker Screen ── */
+  .editor-layout{display:grid;grid-template-columns:1fr 260px;gap:24px;width:100%;max-width:860px}
+  @media(max-width:720px){.editor-layout{grid-template-columns:1fr;max-width:500px}}
+
+  .canvas-wrap{position:relative;border-radius:var(--radius);overflow:visible;
+    background:var(--surface);aspect-ratio:3/4;
+    box-shadow:0 0 0 1px rgba(255,255,255,.06),0 20px 60px rgba(0,0,0,.4);
+  }
+  #editCanvas{width:100%;height:100%;display:block;border-radius:var(--radius)}
+
+  .sticker-on-canvas{
+    position:absolute;cursor:grab;user-select:none;font-size:2.5rem;
+    filter:drop-shadow(0 2px 6px rgba(0,0,0,.4));
+    transition:transform .1s;
+  }
+  .sticker-on-canvas:active{cursor:grabbing;transform:scale(1.15)}
+  .sticker-on-canvas .remove-sticker{
+    position:absolute;top:-10px;right:-10px;width:22px;height:22px;
+    background:var(--accent);color:#fff;border:none;border-radius:50%;
+    font-size:.7rem;cursor:pointer;display:none;place-items:center;line-height:1;
+  }
+  .sticker-on-canvas:hover .remove-sticker{display:grid}
+
+  .sidebar{display:flex;flex-direction:column;gap:16px}
+  .sidebar-section{background:var(--surface);border-radius:var(--radius);padding:16px;border:1px solid rgba(255,255,255,.06)}
+  .sidebar-title{font-family:var(--font-display);font-weight:700;font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text2);margin-bottom:12px}
+
+  .filter-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .filter-btn{
+    display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;
+    background:var(--surface2);border:2px solid transparent;border-radius:var(--radius-sm);
+    cursor:pointer;transition:all .2s;color:var(--text);font-size:.72rem;font-weight:500;
+  }
+  .filter-btn:hover{border-color:rgba(255,255,255,.15)}
+  .filter-btn.active{border-color:var(--accent);background:rgba(255,60,120,.08)}
+  .filter-preview{width:100%;aspect-ratio:1;border-radius:6px;background:var(--surface);overflow:hidden}
+  .filter-preview img{width:100%;height:100%;object-fit:cover}
+
+  .sticker-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .sticker-btn{
+    font-size:1.6rem;padding:6px;background:var(--surface2);border:1px solid transparent;
+    border-radius:8px;cursor:pointer;transition:all .15s;text-align:center;
+  }
+  .sticker-btn:hover{border-color:rgba(255,255,255,.15);transform:scale(1.1)}
+
+  .editor-actions{display:flex;gap:12px;margin-top:12px}
+
+  /* ── Review Screen ── */
+  .review-wrap{display:flex;flex-direction:column;align-items:center;gap:24px;width:100%;max-width:500px}
+  .review-canvas-wrap{
+    width:100%;border-radius:var(--radius);overflow:hidden;
+    box-shadow:0 0 0 1px rgba(255,255,255,.06),0 24px 64px rgba(0,0,0,.5);
+    position:relative;
+  }
+  #reviewCanvas{width:100%;display:block;border-radius:var(--radius)}
+  .review-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+
+  /* ── Modal / Popup ── */
+  .modal-overlay{
+    position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.7);backdrop-filter:blur(8px);
+    display:none;place-items:center;
+  }
+  .modal-overlay.show{display:grid}
+  .modal{
+    background:var(--surface);border:1px solid rgba(255,255,255,.08);border-radius:20px;
+    padding:40px;text-align:center;max-width:400px;width:90%;
+    animation:modalIn .4s ease;
+  }
+  @keyframes modalIn{from{opacity:0;transform:scale(.92) translateY(16px)}to{opacity:1;transform:scale(1) translateY(0)}}
+  .modal-icon{font-size:3.5rem;margin-bottom:16px}
+  .modal-title{font-family:var(--font-display);font-weight:700;font-size:1.4rem;margin-bottom:8px}
+  .modal-sub{color:var(--text2);font-size:.95rem;margin-bottom:28px;line-height:1.5}
+  .modal-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+
+  /* ── Photo grid layout on final ── */
+  .photo-grid-preview{
+    display:grid;grid-template-columns:1fr 1fr;gap:4px;
+    background:var(--surface2);padding:4px;border-radius:var(--radius);
+  }
+  .photo-grid-preview img{width:100%;border-radius:8px;aspect-ratio:4/3;object-fit:cover}
+
+  /* ── Utilities ── */
+  .mt-8{margin-top:8px}.mt-16{margin-top:16px}.mt-24{margin-top:24px}
+  .text-center{text-align:center}
+  .text-muted{color:var(--text2);font-size:.9rem}
+  .gap-row{display:flex;align-items:center;gap:12px}
+
+  /* ── Filter CSS classes ── */
+  .f-none{}
+  .f-vintage{filter:sepia(.45) contrast(1.1) saturate(.8) brightness(1.05)}
+  .f-noir{filter:grayscale(1) contrast(1.2) brightness(1.05)}
+  .f-dreamy{filter:brightness(1.1) saturate(1.3) contrast(.9) hue-rotate(10deg)}
+  .f-cyberpunk{filter:saturate(1.6) contrast(1.15) hue-rotate(-15deg) brightness(1.05)}
+  .f-cold{filter:saturate(.7) brightness(1.1) hue-rotate(190deg) contrast(1.05)}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo">SnapBooth <span>• photo booth</span></div>
+    <div class="step-pills">
+      <div class="step-pill active" data-step="0"></div>
+      <div class="step-pill" data-step="1"></div>
+      <div class="step-pill" data-step="2"></div>
+      <div class="step-pill" data-step="3"></div>
+    </div>
+  </div>
+
+  <!-- SCREEN 0: WELCOME -->
+  <div class="screen active" id="screenWelcome">
+    <div style="height:48px"></div>
+    <div class="welcome-title">Say Cheese<br><span class="highlight">4 Shots. 3 Seconds.</span></div>
+    <p class="welcome-sub">Strike a pose - you'll get 4 photos with a 3-second countdown each. Add filters, stickers, then download your masterpiece!</p>
+    <button class="btn btn-primary" id="btnStart">📸&ensp;Start Photo Booth</button>
+    <p class="text-muted mt-16">Requires camera access</p>
+  </div>
+
+  <!-- SCREEN 1: CAPTURE -->
+  <div class="screen" id="screenCapture">
+    <div class="photo-counter">Photo <span id="photoNum">1</span> of <span>4</span></div>
+    <div class="capture-area">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="snapCanvas"></canvas>
+      <div class="flash" id="flash"></div>
+      <div class="countdown-overlay" id="countdown">
+        <div class="countdown-num" id="countNum">3</div>
+      </div>
+    </div>
+    <button class="btn btn-primary mt-8" id="btnCapture">📷&ensp;Start Countdown</button>
+    <div class="thumb-strip mt-16" id="thumbStrip">
+      <div class="thumb" id="thumb0"></div>
+      <div class="thumb" id="thumb1"></div>
+      <div class="thumb" id="thumb2"></div>
+      <div class="thumb" id="thumb3"></div>
+    </div>
+  </div>
+
+  <!-- SCREEN 2: EDITOR -->
+  <div class="screen" id="screenEditor">
+    <div class="editor-layout">
+      <div>
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="editCanvas"></canvas>
+        </div>
+        <div class="editor-actions mt-16">
+          <button class="btn btn-secondary" id="btnRetake">↺&ensp;Retake All</button>
+          <button class="btn btn-primary" id="btnReview">✓&ensp;Looks Great!</button>
+        </div>
+      </div>
+      <div class="sidebar">
+        <div class="sidebar-section">
+          <div class="sidebar-title">Filters</div>
+          <div class="filter-grid" id="filterGrid"></div>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Stickers — tap to add</div>
+          <div class="sticker-grid" id="stickerGrid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCREEN 3: REVIEW -->
+  <div class="screen" id="screenReview">
+    <div class="welcome-title" style="font-size:1.8rem;margin-bottom:4px">Looking Good! 🎉</div>
+    <p class="text-muted mb-16" style="margin-bottom:20px">Here's your final photo strip — make sure you love it!</p>
+    <div class="review-wrap">
+      <div class="review-canvas-wrap">
+        <canvas id="reviewCanvas"></canvas>
+      </div>
+      <div class="review-actions">
+        <button class="btn btn-secondary" id="btnBackEdit">← Back to Edit</button>
+        <button class="btn btn-primary" id="btnDownloadReview">⬇&ensp;Download Photo</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- DOWNLOAD MODAL -->
+<div class="modal-overlay" id="downloadModal">
+  <div class="modal">
+    <div class="modal-icon">🎉</div>
+    <div class="modal-title">Photo Saved!</div>
+    <div class="modal-sub">Your SnapBooth photo strip has been downloaded to your device. Share it with friends!</div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnNewSession">🔄&ensp;New Session</button>
+      <button class="btn btn-primary" id="btnCloseModal">Done</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════
+const state = {
+  photos: [],       // captured photo data URLs (4)
+  currentPhoto: 0,
+  currentFilter: 'none',
+  stickers: [],     // {id, emoji, x, y} placed on canvas
+  stream: null,
+};
+
+const FILTERS = [
+  { id:'none',     name:'Original',  css:'' },
+  { id:'vintage',  name:'Vintage',   css:'sepia(.45) contrast(1.1) saturate(.8) brightness(1.05)' },
+  { id:'noir',     name:'Noir',      css:'grayscale(1) contrast(1.2) brightness(1.05)' },
+  { id:'dreamy',   name:'Dreamy',    css:'brightness(1.1) saturate(1.3) contrast(.9) hue-rotate(10deg)' },
+  { id:'cyberpunk',name:'Cyberpunk', css:'saturate(1.6) contrast(1.15) hue-rotate(-15deg) brightness(1.05)' },
+  { id:'cold',     name:'Arctic',    css:'saturate(.7) brightness(1.1) hue-rotate(190deg) contrast(1.05)' },
+];
+
+const STICKERS = ['😎','🥳','❤️','🔥','⭐','🌈','👑','🎀','💀','🦋','🍕','✨','🤘','💋','🎶','🐱','🌸','🎭','💜','🫧'];
+
+// DOM
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const video = $('#video');
+const snapCanvas = $('#snapCanvas');
+const flash = $('#flash');
+const countdownEl = $('#countdown');
+const countNum = $('#countNum');
+
+// ═══════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════
+function goScreen(idx) {
+  $$('.screen').forEach((s,i)=>{ s.classList.toggle('active', i===idx) });
+  $$('.step-pill').forEach((p,i)=>{
+    p.classList.remove('active','done');
+    if(i<idx) p.classList.add('done');
+    if(i===idx) p.classList.add('active');
+  });
+}
+
+// ═══════════════════════════════════════
+// CAMERA
+// ═══════════════════════════════════════
+async function startCamera(){
+  try{
+    state.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:960}},audio:false});
+    video.srcObject = state.stream;
+  }catch(e){
+    alert('Camera access denied. Please allow camera access and reload.');
+  }
+}
+
+function stopCamera(){
+  if(state.stream){state.stream.getTracks().forEach(t=>t.stop());state.stream=null;}
+}
+
+// ═══════════════════════════════════════
+// CAPTURE FLOW
+// ═══════════════════════════════════════
+function capturePhoto(){
+  return new Promise(resolve=>{
+    const w=video.videoWidth, h=video.videoHeight;
+    snapCanvas.width=w; snapCanvas.height=h;
+    const ctx=snapCanvas.getContext('2d');
+    // mirror
+    ctx.translate(w,0); ctx.scale(-1,1);
+    ctx.drawImage(video,0,0,w,h);
+    ctx.setTransform(1,0,0,1,0,0);
+    // flash
+    flash.classList.remove('fire');
+    void flash.offsetWidth;
+    flash.classList.add('fire');
+    resolve(snapCanvas.toDataURL('image/png'));
+  });
+}
+
+async function runCountdown(){
+  return new Promise(resolve=>{
+    countdownEl.classList.add('show');
+    let c=3;
+    countNum.textContent=c;
+    const iv=setInterval(()=>{
+      c--;
+      if(c<=0){
+        clearInterval(iv);
+        countdownEl.classList.remove('show');
+        resolve();
+      }else{
+        countNum.textContent=c;
+      }
+    },1000);
+  });
+}
+
+async function captureSequence(){
+  $('#btnCapture').disabled=true;
+  for(let i=state.currentPhoto;i<4;i++){
+    state.currentPhoto=i;
+    $('#photoNum').textContent=i+1;
+    await runCountdown();
+    const dataUrl=await capturePhoto();
+    state.photos[i]=dataUrl;
+    // thumb
+    const thumb=$(`#thumb${i}`);
+    thumb.classList.add('filled');
+    thumb.innerHTML=`<img src="${dataUrl}">`;
+    if(i<3) await new Promise(r=>setTimeout(r,600));
+  }
+  $('#btnCapture').disabled=false;
+  stopCamera();
+  setTimeout(()=>{goScreen(2);initEditor();},500);
+}
+
+// ═══════════════════════════════════════
+// EDITOR
+// ═══════════════════════════════════════
+function initEditor(){
+  buildFilterUI();
+  buildStickerUI();
+  state.stickers=[];
+  $('#canvasWrap').querySelectorAll('.sticker-on-canvas').forEach(s=>s.remove());
+  drawEditCanvas();
+}
+
+function buildFilterUI(){
+  const grid=$('#filterGrid');
+  grid.innerHTML='';
+  FILTERS.forEach(f=>{
+    const btn=document.createElement('button');
+    btn.className='filter-btn'+(f.id===state.currentFilter?' active':'');
+    btn.innerHTML=`<div class="filter-preview"><img src="${state.photos[0]}" style="filter:${f.css}"></div>${f.name}`;
+    btn.onclick=()=>{
+      state.currentFilter=f.id;
+      grid.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      drawEditCanvas();
+    };
+    grid.appendChild(btn);
+  });
+}
+
+function buildStickerUI(){
+  const grid=$('#stickerGrid');
+  grid.innerHTML='';
+  STICKERS.forEach(emoji=>{
+    const btn=document.createElement('button');
+    btn.className='sticker-btn';
+    btn.textContent=emoji;
+    btn.onclick=()=>addSticker(emoji);
+    grid.appendChild(btn);
+  });
+}
+
+function drawEditCanvas(){
+  const canvas=$('#editCanvas');
+  const wrap=$('#canvasWrap');
+  const padding=12, gap=6;
+  const cols=2, rows=2;
+  const cellW=320, cellH=240;
+  const totalW=padding*2+cols*cellW+(cols-1)*gap;
+  const totalH=padding*2+rows*cellH+(rows-1)*gap+60;
+  canvas.width=totalW;canvas.height=totalH;
+  const ctx=canvas.getContext('2d');
+
+  // Background
+  ctx.fillStyle='#12121f';
+  ctx.beginPath();
+  ctx.roundRect(0,0,totalW,totalH,16);
+  ctx.fill();
+
+  const filter=FILTERS.find(f=>f.id===state.currentFilter);
+
+  let loaded=0;
+  state.photos.forEach((src,i)=>{
+    const img=new Image();
+    img.onload=()=>{
+      loaded++;
+      const col=i%2, row=Math.floor(i/2);
+      const x=padding+col*(cellW+gap), y=padding+row*(cellH+gap);
+      ctx.save();
+      ctx.beginPath();ctx.roundRect(x,y,cellW,cellH,10);ctx.clip();
+      if(filter&&filter.css) ctx.filter=filter.css;
+      ctx.drawImage(img,x,y,cellW,cellH);
+      ctx.filter='none';
+      ctx.restore();
+      if(loaded===4){
+        // Branding
+        ctx.fillStyle='#888';
+        ctx.font='600 18px "Syne",sans-serif';
+        ctx.textAlign='center';
+        ctx.fillText('SnapBooth ✦ '+new Date().toLocaleDateString(),totalW/2,totalH-20);
+      }
+    };
+    img.src=src;
+  });
+}
+
+// ── Stickers (Drag & Drop on canvas) ──
+function addSticker(emoji){
+  const wrap=$('#canvasWrap');
+  const el=document.createElement('div');
+  el.className='sticker-on-canvas';
+  el.textContent=emoji;
+  const sid=Date.now();
+  el.dataset.sid=sid;
+
+  // remove btn
+  const rm=document.createElement('button');
+  rm.className='remove-sticker';
+  rm.textContent='✕';
+  rm.onclick=(e)=>{e.stopPropagation();el.remove();state.stickers=state.stickers.filter(s=>s.id!==sid)};
+  el.appendChild(rm);
+
+  // position center
+  el.style.left='45%';el.style.top='40%';
+  state.stickers.push({id:sid,emoji,x:45,y:40});
+
+  // drag
+  let dragging=false,offX,offY;
+  const onDown=(e)=>{
+    dragging=true;
+    const rect=wrap.getBoundingClientRect();
+    const pt=e.touches?e.touches[0]:e;
+    offX=pt.clientX-el.offsetLeft-rect.left;
+    offY=pt.clientY-el.offsetTop-rect.top;
+    el.style.zIndex=10;
+  };
+  const onMove=(e)=>{
+    if(!dragging)return;
+    e.preventDefault();
+    const rect=wrap.getBoundingClientRect();
+    const pt=e.touches?e.touches[0]:e;
+    let nx=pt.clientX-rect.left-offX;
+    let ny=pt.clientY-rect.top-offY;
+    nx=Math.max(0,Math.min(nx,rect.width-40));
+    ny=Math.max(0,Math.min(ny,rect.height-40));
+    el.style.left=nx+'px';
+    el.style.top=ny+'px';
+    const st=state.stickers.find(s=>s.id===sid);
+    if(st){st.x=nx/rect.width*100;st.y=ny/rect.height*100}
+  };
+  const onUp=()=>{dragging=false;el.style.zIndex=2};
+
+  el.addEventListener('mousedown',onDown);
+  document.addEventListener('mousemove',onMove);
+  document.addEventListener('mouseup',onUp);
+  el.addEventListener('touchstart',onDown,{passive:false});
+  document.addEventListener('touchmove',onMove,{passive:false});
+  document.addEventListener('touchend',onUp);
+
+  wrap.appendChild(el);
+}
+
+// ═══════════════════════════════════════
+// REVIEW
+// ═══════════════════════════════════════
+function buildReviewCanvas(){
+  const canvas=$('#reviewCanvas');
+  const padding=16,gap=8;
+  const cols=2,rows=2;
+  const cellW=360,cellH=270;
+  const totalW=padding*2+cols*cellW+(cols-1)*gap;
+  const totalH=padding*2+rows*cellH+(rows-1)*gap+64;
+  canvas.width=totalW;canvas.height=totalH;
+  const ctx=canvas.getContext('2d');
+
+  // BG
+  ctx.fillStyle='#0e0e1a';
+  ctx.beginPath();ctx.roundRect(0,0,totalW,totalH,18);ctx.fill();
+
+  const filter=FILTERS.find(f=>f.id===state.currentFilter);
+  let loaded=0;
+  state.photos.forEach((src,i)=>{
+    const img=new Image();
+    img.onload=()=>{
+      loaded++;
+      const col=i%2,row=Math.floor(i/2);
+      const x=padding+col*(cellW+gap),y=padding+row*(cellH+gap);
+      ctx.save();
+      ctx.beginPath();ctx.roundRect(x,y,cellW,cellH,12);ctx.clip();
+      if(filter&&filter.css) ctx.filter=filter.css;
+      ctx.drawImage(img,x,y,cellW,cellH);
+      ctx.filter='none';
+      ctx.restore();
+
+      if(loaded===4){
+        // Draw stickers
+        const editWrap=$('#canvasWrap');
+        const scaleX=totalW/(editWrap.offsetWidth||totalW);
+        const scaleY=totalH/(editWrap.offsetHeight||totalH);
+        state.stickers.forEach(st=>{
+          const sx=st.x/100*totalW;
+          const sy=st.y/100*totalH;
+          ctx.font='42px serif';
+          ctx.fillText(st.emoji,sx,sy+42);
+        });
+
+        // Branding
+        ctx.fillStyle='#666';
+        ctx.font='600 22px "Syne",sans-serif';
+        ctx.textAlign='center';
+        ctx.fillText('SnapBooth ✦ '+new Date().toLocaleDateString(),totalW/2,totalH-22);
+      }
+    };
+    img.src=src;
+  });
+}
+
+// ═══════════════════════════════════════
+// DOWNLOAD
+// ═══════════════════════════════════════
+function downloadImage(){
+  const canvas=$('#reviewCanvas');
+  const link=document.createElement('a');
+  link.download=`snapbooth-${Date.now()}.png`;
+  link.href=canvas.toDataURL('image/png');
+  link.click();
+  $('#downloadModal').classList.add('show');
+}
+
+// ═══════════════════════════════════════
+// EVENTS
+// ═══════════════════════════════════════
+$('#btnStart').onclick=async()=>{
+  await startCamera();
+  state.photos=[];state.currentPhoto=0;state.currentFilter='none';state.stickers=[];
+  for(let i=0;i<4;i++){$(`#thumb${i}`).classList.remove('filled');$(`#thumb${i}`).innerHTML=''}
+  $('#photoNum').textContent='1';
+  goScreen(1);
+};
+
+$('#btnCapture').onclick=()=>captureSequence();
+
+$('#btnRetake').onclick=async()=>{
+  state.photos=[];state.currentPhoto=0;
+  for(let i=0;i<4;i++){$(`#thumb${i}`).classList.remove('filled');$(`#thumb${i}`).innerHTML=''}
+  $('#photoNum').textContent='1';
+  await startCamera();
+  goScreen(1);
+};
+
+$('#btnReview').onclick=()=>{
+  goScreen(3);
+  setTimeout(buildReviewCanvas,100);
+};
+
+$('#btnBackEdit').onclick=()=>goScreen(2);
+
+$('#btnDownloadReview').onclick=()=>downloadImage();
+
+$('#btnCloseModal').onclick=()=>$('#downloadModal').classList.remove('show');
+
+$('#btnNewSession').onclick=async()=>{
+  $('#downloadModal').classList.remove('show');
+  state.photos=[];state.currentPhoto=0;state.currentFilter='none';state.stickers=[];
+  for(let i=0;i<4;i++){$(`#thumb${i}`).classList.remove('filled');$(`#thumb${i}`).innerHTML=''}
+  goScreen(0);
+};
+</script>
+</body>
+</html>
